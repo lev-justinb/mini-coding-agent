@@ -478,3 +478,29 @@ def test_llamacpp_client_raises_on_connection_error():
     with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connection refused")):
         with pytest.raises(RuntimeError, match="llama.cpp"):
             client.complete("hello", 64)
+
+
+# ---------------------------------------------------------------------------
+# --backend CLI flag and build_agent() routing
+# ---------------------------------------------------------------------------
+
+def test_build_agent_llamacpp_backend_selects_client_and_default_host(tmp_path):
+    from mini_coding_agent import build_arg_parser, build_agent
+
+    (tmp_path / "README.md").write_text("demo\n", encoding="utf-8")
+    args = build_arg_parser().parse_args(["--backend", "llamacpp", "--cwd", str(tmp_path)])
+    agent = build_agent(args)
+
+    assert isinstance(agent.model_client, LlamaCppModelClient)
+    assert agent.model_client.host == "http://127.0.0.1:8080"
+
+
+def test_build_agent_ollama_backend_selects_client_and_default_host(tmp_path):
+    from mini_coding_agent import build_arg_parser, build_agent
+
+    (tmp_path / "README.md").write_text("demo\n", encoding="utf-8")
+    args = build_arg_parser().parse_args(["--cwd", str(tmp_path)])  # no --backend → ollama
+    agent = build_agent(args)
+
+    assert isinstance(agent.model_client, OllamaModelClient)
+    assert agent.model_client.host == "http://127.0.0.1:11434"

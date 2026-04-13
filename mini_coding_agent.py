@@ -952,19 +952,24 @@ def build_welcome(agent, model, host):
 def build_agent(args):
     workspace = WorkspaceContext.build(args.cwd)
     store = SessionStore(Path(workspace.repo_root) / ".mini-coding-agent" / "sessions")
-    model = OllamaModelClient(
+    host = args.host or ("http://127.0.0.1:8080" if args.backend == "llamacpp" else "http://127.0.0.1:11434")
+    client_kwargs = dict(
         model=args.model,
-        host=args.host,
+        host=host,
         temperature=args.temperature,
         top_p=args.top_p,
         timeout=args.ollama_timeout,
     )
+    if args.backend == "llamacpp":
+        model_client = LlamaCppModelClient(**client_kwargs)
+    else:
+        model_client = OllamaModelClient(**client_kwargs)
     session_id = args.resume
     if session_id == "latest":
         session_id = store.latest()
     if session_id:
         return MiniAgent.from_session(
-            model_client=model,
+            model_client=model_client,
             workspace=workspace,
             session_store=store,
             session_id=session_id,
@@ -973,7 +978,7 @@ def build_agent(args):
             max_new_tokens=args.max_new_tokens,
         )
     return MiniAgent(
-        model_client=model,
+        model_client=model_client,
         workspace=workspace,
         session_store=store,
         approval_policy=args.approval,
@@ -989,9 +994,10 @@ def build_arg_parser():
     )
     parser.add_argument("prompt", nargs="*", help="Optional one-shot prompt.")
     parser.add_argument("--cwd", default=".", help="Workspace directory.")
-    parser.add_argument("--model", default="qwen3.5:4b", help="Ollama model name.")
-    parser.add_argument("--host", default="http://127.0.0.1:11434", help="Ollama server URL.")
-    parser.add_argument("--ollama-timeout", type=int, default=300, help="Ollama request timeout in seconds.")
+    parser.add_argument("--backend", choices=("ollama", "llamacpp"), default="ollama", help="Model backend to use.")
+    parser.add_argument("--model", default="qwen3.5:4b", help="Model name. Sent to Ollama; used for display only with llama.cpp (model is loaded at server startup).")
+    parser.add_argument("--host", default=None, help="Server URL. Defaults to http://127.0.0.1:11434 for ollama and http://127.0.0.1:8080 for llamacpp.")
+    parser.add_argument("--ollama-timeout", type=int, default=300, help="HTTP request timeout in seconds.")
     parser.add_argument("--resume", default=None, help="Session id to resume or 'latest'.")
     parser.add_argument(
         "--approval",
@@ -1010,7 +1016,8 @@ def main(argv=None):
     args = build_arg_parser().parse_args(argv)
     agent = build_agent(args)
 
-    print(build_welcome(agent, model=args.model, host=args.host))
+    host = args.host or ("http://127.0.0.1:8080" if args.backend == "llamacpp" else "http://127.0.0.1:11434")
+    print(build_welcome(agent, model=args.model, host=host))
 
     if args.prompt:
         prompt = " ".join(args.prompt).strip()
