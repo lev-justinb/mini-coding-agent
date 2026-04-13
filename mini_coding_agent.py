@@ -407,8 +407,9 @@ class MiniAgent:
             "- Do not repeat the same tool call with the same arguments if it did not help. Choose a different tool or return a final answer.",
             "- Required tool arguments must not be empty. Do not call read_file, write_file, patch_file, run_shell, or delegate with args={}.",
         ])
+        backend_label = "llama.cpp" if self.backend == "llamacpp" else "Ollama"
         return "\n\n".join([
-            f"You are Mini-Coding-Agent, a small local coding agent running through {'llama.cpp' if self.backend == 'llamacpp' else 'Ollama'}.",
+            f"You are Mini-Coding-Agent, a small local coding agent running through {backend_label}.",
             "Rules:\n" + rules,
             "Tools:\n" + tool_text,
             "Valid response examples:\n" + examples,
