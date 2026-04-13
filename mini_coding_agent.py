@@ -222,6 +222,46 @@ class OllamaModelClient:
         return data.get("response", "")
 
 
+class LlamaCppModelClient:
+    def __init__(self, model, host, temperature, top_p, timeout):
+        self.model = model  # retained for display; not sent in request
+        self.host = host.rstrip("/")
+        self.temperature = temperature
+        self.top_p = top_p
+        self.timeout = timeout
+
+    def complete(self, prompt, max_new_tokens):
+        payload = {
+            "prompt": prompt,
+            "n_predict": max_new_tokens,
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "stream": False,
+        }
+        request = urllib.request.Request(
+            self.host + "/completion",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"llama.cpp request failed with HTTP {exc.code}: {body}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(
+                "Could not reach llama.cpp server.\n"
+                "Make sure `llama-server` is running and the model is loaded.\n"
+                f"Host: {self.host}"
+            ) from exc
+
+        if data.get("error"):
+            raise RuntimeError(f"llama.cpp error: {data['error']}")
+        return data.get("content", "")
+
+
 class MiniAgent:
     def __init__(
         self,

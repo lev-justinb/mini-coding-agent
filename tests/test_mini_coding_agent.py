@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from mini_coding_agent import (
     FakeModelClient,
+    LlamaCppModelClient,
     MiniAgent,
     OllamaModelClient,
     SessionStore,
@@ -397,3 +398,83 @@ def test_ollama_client_posts_expected_payload():
     assert captured["body"]["raw"] is False
     assert captured["body"]["think"] is False
     assert captured["body"]["options"]["num_predict"] == 42
+
+
+# ---------------------------------------------------------------------------
+# LlamaCppModelClient
+# ---------------------------------------------------------------------------
+
+class _FakeResponse:
+    """Reusable fake urllib response context manager."""
+    def __init__(self, body: bytes):
+        self._body = body
+    def __enter__(self):
+        return self
+    def __exit__(self, *_):
+        return False
+    def read(self):
+        return self._body
+
+
+def test_llamacpp_client_posts_expected_payload():
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return _FakeResponse(json.dumps({"content": "<final>ok</final>"}).encode())
+
+    client = LlamaCppModelClient(
+        model="my-model.gguf",
+        host="http://127.0.0.1:8080",
+        temperature=0.3,
+        top_p=0.85,
+        timeout=60,
+    )
+
+    with patch("urllib.request.urlopen", fake_urlopen):
+        result = client.complete("hello", 128)
+
+    assert result == "<final>ok</final>"
+    assert captured["url"] == "http://127.0.0.1:8080/completion"
+    assert captured["timeout"] == 60
+    assert captured["body"]["prompt"] == "hello"
+    assert captured["body"]["n_predict"] == 128
+    assert captured["body"]["temperature"] == 0.3
+    assert captured["body"]["top_p"] == 0.85
+    assert captured["body"]["stream"] is False
+    # Must NOT contain Ollama-specific fields
+    assert "model" not in captured["body"]
+    assert "raw" not in captured["body"]
+    assert "think" not in captured["body"]
+    assert "options" not in captured["body"]
+    assert "num_predict" not in captured["body"]
+
+
+def test_llamacpp_client_returns_content_field():
+    def fake_urlopen(request, timeout):
+        return _FakeResponse(json.dumps({"content": "the answer"}).encode())
+
+    client = LlamaCppModelClient(
+        model="test", host="http://127.0.0.1:8080",
+        temperature=0.2, top_p=0.9, timeout=30,
+    )
+
+    with patch("urllib.request.urlopen", fake_urlopen):
+        result = client.complete("q", 64)
+
+    assert result == "the answer"
+
+
+def test_llamacpp_client_raises_on_connection_error():
+    import urllib.error
+
+    client = LlamaCppModelClient(
+        model="test", host="http://127.0.0.1:8080",
+        temperature=0.2, top_p=0.9, timeout=30,
+    )
+
+    with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connection refused")):
+        with pytest.raises(RuntimeError, match="llama.cpp"):
+            client.complete("hello", 64)
