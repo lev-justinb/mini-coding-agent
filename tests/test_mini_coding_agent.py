@@ -504,3 +504,30 @@ def test_build_agent_ollama_backend_selects_client_and_default_host(tmp_path):
 
     assert isinstance(agent.model_client, OllamaModelClient)
     assert agent.model_client.host == "http://127.0.0.1:11434"
+
+
+# ---------------------------------------------------------------------------
+# MiniAgent backend parameter and system prompt label
+# ---------------------------------------------------------------------------
+
+def test_agent_system_prompt_shows_ollama_by_default(tmp_path):
+    workspace = build_workspace(tmp_path)
+    store = SessionStore(tmp_path / ".mini-coding-agent" / "sessions")
+    agent = MiniAgent(
+        model_client=FakeModelClient([]),
+        workspace=workspace,
+        session_store=store,
+    )
+    assert "running through Ollama" in agent.prefix
+
+
+def test_agent_system_prompt_shows_llamacpp_when_backend_set(tmp_path):
+    workspace = build_workspace(tmp_path)
+    store = SessionStore(tmp_path / ".mini-coding-agent" / "sessions")
+    agent = MiniAgent(
+        model_client=FakeModelClient([]),
+        workspace=workspace,
+        session_store=store,
+        backend="llamacpp",
+    )
+    assert "running through llama.cpp" in agent.prefix

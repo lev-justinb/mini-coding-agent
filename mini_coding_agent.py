@@ -275,6 +275,7 @@ class MiniAgent:
         depth=0,
         max_depth=1,
         read_only=False,
+        backend="ollama",
     ):
         self.model_client = model_client
         self.workspace = workspace
@@ -286,6 +287,7 @@ class MiniAgent:
         self.depth = depth
         self.max_depth = max_depth
         self.read_only = read_only
+        self.backend = backend
         self.session = session or {
             "id": datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6],
             "created_at": now(),
@@ -406,7 +408,7 @@ class MiniAgent:
             "- Required tool arguments must not be empty. Do not call read_file, write_file, patch_file, run_shell, or delegate with args={}.",
         ])
         return "\n\n".join([
-            "You are Mini-Coding-Agent, a small local coding agent running through Ollama.",
+            f"You are Mini-Coding-Agent, a small local coding agent running through {'llama.cpp' if self.backend == 'llamacpp' else 'Ollama'}.",
             "Rules:\n" + rules,
             "Tools:\n" + tool_text,
             "Valid response examples:\n" + examples,
@@ -900,6 +902,7 @@ class MiniAgent:
             depth=self.depth + 1,
             max_depth=self.max_depth,
             read_only=True,
+            backend=self.backend,
         )
         child.session["memory"]["task"] = task
         child.session["memory"]["notes"] = [clip(self.history_text(), 300)]
@@ -976,6 +979,7 @@ def build_agent(args):
             approval_policy=args.approval,
             max_steps=args.max_steps,
             max_new_tokens=args.max_new_tokens,
+            backend=args.backend,
         )
     return MiniAgent(
         model_client=model_client,
@@ -984,6 +988,7 @@ def build_agent(args):
         approval_policy=args.approval,
         max_steps=args.max_steps,
         max_new_tokens=args.max_new_tokens,
+        backend=args.backend,
     )
 
 
